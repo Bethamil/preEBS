@@ -443,7 +443,17 @@ input.hours.invalid { border-color: var(--danger); }
 .add-slot { position: relative; }
 .add-inline { justify-self: end; }
 .add-inline .picker { left: auto; right: 0; }
-.add-plus { min-width: 32px; min-height: 32px; font-size: 1.25rem; line-height: 1; }
+.add-plus {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--nav-active);
+  color: var(--accent);
+}
+.add-plus:hover, .add-plus[aria-expanded="true"] { background: var(--accent-fill); color: var(--accent-ink); }
 .empty-card { padding-bottom: 0.55rem; }
 .empty-card .project-line { margin-bottom: 0; }
 
