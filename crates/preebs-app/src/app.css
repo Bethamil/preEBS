@@ -441,14 +441,18 @@ input.hours.invalid { border-color: var(--danger); }
 }
 .menu-danger { color: var(--danger) !important; }
 .add-slot { position: relative; }
+.add-inline { justify-self: end; }
+.add-inline .picker { left: auto; right: 0; }
+.add-plus { min-width: 32px; min-height: 32px; font-size: 1.25rem; line-height: 1; }
+.empty-card { padding-bottom: 0.55rem; }
+.empty-card .project-line { margin-bottom: 0; }
 
 .save-line {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  margin: 0.35rem 0 0;
+  gap: 0.35rem;
   color: var(--ok);
-  font-size: 0.92rem;
+  font-size: 0.85rem;
 }
 .save-line.warn { color: var(--warning); }
 .save-line.bad { color: var(--danger); }

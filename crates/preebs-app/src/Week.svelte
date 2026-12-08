@@ -476,7 +476,18 @@
     <p>Week laden…</p>
   {:else}
     <div class="cols colhead week-sticky" role="group" aria-label="Totaal per dag">
-      <span>Taak</span>
+      <span class="head-day">
+        <span>Taak</span>
+        <span class="save-line" class:warn={dirty && !error} class:bad={Boolean(error)} role="status">
+          {#if !dirty && !error}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12.2 2.4 2.4L16.2 9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          {/if}
+          {error && status === "Niet opgeslagen" ? "Niet opgeslagen" : status || "Alles opgeslagen"}
+        </span>
+      </span>
       {#each dayDates as date, index (date)}
         <span class="head-day" class:shade={index === shadeIndex} class:over={over(dayTotals[index], maxHours[index])}>
           <span>{dayHeading(weekStart, index)}</span>
@@ -493,8 +504,20 @@
       <p class="sub">Nog geen regels. Voeg een project toe bij Instellingen, of maak een aangepast project voor deze week.</p>
     {/if}
 
+    {#snippet rowPicker(group)}
+      {#if picker === group.id}
+        <div class="picker" role="listbox" aria-label="Regel kiezen">
+          {#each optionsFor(group.id) as combo (combo.key)}
+            <button type="button" onclick={() => addCombo(combo)}>
+              {combo.displayName || combo.taskName}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/snippet}
+
     {#each cards as group (group.id)}
-      <section class="card project-card" aria-label={group.name}>
+      <section class="card project-card" class:empty-card={!group.rows.length} aria-label={group.name}>
         <div class="cols project-line">
           <div class="project-name">
             <span class="dot" style="background: {group.dot}"></span>
@@ -502,6 +525,18 @@
           </div>
           {#if group.rows.length > 1}
             <div class="project-total">{formatTotal(projectTotal(group))} uur</div>
+          {:else if !group.rows.length}
+            <div class="add-slot add-inline">
+              <button
+                type="button"
+                class="more add-plus"
+                aria-label={`Rij toevoegen aan ${group.name}`}
+                title="Rij toevoegen"
+                aria-expanded={picker === group.id}
+                onclick={() => addRow(group)}
+              >+</button>
+              {@render rowPicker(group)}
+            </div>
           {/if}
         </div>
         {#each group.rows as row (row.id)}
@@ -567,20 +602,14 @@
             <div class="row-total" class:zero={!rowTotal(row)}>{amount(rowTotal(row))}</div>
           </div>
         {/each}
-        <div class="add-slot">
-          <button type="button" class="add-row" onclick={() => addRow(group)}>
-            <span aria-hidden="true">+</span> Rij toevoegen
-          </button>
-          {#if picker === group.id}
-            <div class="picker" role="listbox" aria-label="Regel kiezen">
-              {#each optionsFor(group.id) as combo (combo.key)}
-                <button type="button" onclick={() => addCombo(combo)}>
-                  {combo.displayName || combo.taskName}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {#if group.rows.length && (!group.configured || optionsFor(group.id).length)}
+          <div class="add-slot">
+            <button type="button" class="add-row" onclick={() => addRow(group)}>
+              <span aria-hidden="true">+</span> Rij toevoegen
+            </button>
+            {@render rowPicker(group)}
+          </div>
+        {/if}
       </section>
     {/each}
 
@@ -611,16 +640,6 @@
         oncancel={() => (pendingDelete = null)}
       />
     {/if}
-
-    <p class="save-line" class:warn={dirty && !error} class:bad={Boolean(error)} role="status">
-      {#if !dirty && !error}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="m8 12.2 2.4 2.4L16.2 9" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      {/if}
-      {error && status === "Niet opgeslagen" ? "Niet opgeslagen" : status || (exists ? "Alles opgeslagen" : "Alles opgeslagen")}
-    </p>
   {/if}
 
   {#if confirmCopy}
