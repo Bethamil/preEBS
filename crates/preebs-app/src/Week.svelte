@@ -1,5 +1,5 @@
 <script>
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import HoursCell from "./HoursCell.svelte";
   import { api, errorText } from "./lib/api.js";
@@ -56,21 +56,22 @@
 
   let grouped = $derived(groupRows(rows, config, customProjects));
   let cards = $derived.by(() => {
-    const seen = new Set(grouped.map((group) => group.id));
-    const extras = [];
-    for (const project of config?.projects ?? []) {
-      if (project.archived || seen.has(project.id) || !project.tasks?.length) continue;
-      extras.push({
-        id: project.id,
-        name: displayProject(project),
-        configured: true,
-        rows: [],
+    const projects = config?.projects ?? [];
+    const byId = new Map(grouped.map((group) => [group.id, group]));
+    const ordered = [];
+    projects.forEach((project, index) => {
+      const group = byId.get(project.id);
+      byId.delete(project.id);
+      if (!group && (project.archived || !project.tasks?.length)) return;
+      ordered.push({
+        ...(group ?? { id: project.id, name: displayProject(project), configured: true, rows: [] }),
+        dot: DOTS[index % DOTS.length],
       });
-    }
-    return [...grouped, ...extras].map((group, index) => ({
-      ...group,
-      dot: DOTS[index % DOTS.length],
-    }));
+    });
+    [...byId.values()].forEach((group, index) => {
+      ordered.push({ ...group, dot: DOTS[(projects.length + index) % DOTS.length] });
+    });
+    return ordered;
   });
   let flat = $derived(cards.flatMap((group) => group.rows));
   let combos = $derived(missingCombos(config, rows));
@@ -240,12 +241,13 @@
     markDirty();
   }
 
-  function addCombo(combo) {
+  async function addCombo(combo) {
     if (!combo) return;
+    const id = uid();
     rows = [
       ...rows,
       {
-        id: uid(),
+        id,
         projectId: combo.projectId,
         projectName: combo.projectName,
         taskId: combo.taskId,
@@ -258,7 +260,8 @@
     ];
     picker = null;
     markDirty();
-    queueMicrotask(() => focusCell(Math.max(flat.length - 1, 0), 0));
+    await tick();
+    focusCell(flat.findIndex((row) => row.id === id), 0);
   }
 
   function addNext() {
