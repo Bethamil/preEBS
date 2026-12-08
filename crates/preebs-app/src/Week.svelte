@@ -1,5 +1,5 @@
 <script>
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import HoursCell from "./HoursCell.svelte";
   import { api, errorText } from "./lib/api.js";
@@ -45,6 +45,8 @@
   let menuId = $state(null);
   let picker = $state(null);
   let pendingDelete = $state(null);
+  let confirmCopy = $state(false);
+  let copying = $state(false);
   let focusDay = $state(-1);
 
   let saveTimer = 0;
@@ -54,21 +56,22 @@
 
   let grouped = $derived(groupRows(rows, config, customProjects));
   let cards = $derived.by(() => {
-    const seen = new Set(grouped.map((group) => group.id));
-    const extras = [];
-    for (const project of config?.projects ?? []) {
-      if (project.archived || seen.has(project.id) || !project.tasks?.length) continue;
-      extras.push({
-        id: project.id,
-        name: displayProject(project),
-        configured: true,
-        rows: [],
+    const projects = config?.projects ?? [];
+    const byId = new Map(grouped.map((group) => [group.id, group]));
+    const ordered = [];
+    projects.forEach((project, index) => {
+      const group = byId.get(project.id);
+      byId.delete(project.id);
+      if (!group && (project.archived || !project.tasks?.length)) return;
+      ordered.push({
+        ...(group ?? { id: project.id, name: displayProject(project), configured: true, rows: [] }),
+        dot: DOTS[index % DOTS.length],
       });
-    }
-    return [...grouped, ...extras].map((group, index) => ({
-      ...group,
-      dot: DOTS[index % DOTS.length],
-    }));
+    });
+    [...byId.values()].forEach((group, index) => {
+      ordered.push({ ...group, dot: DOTS[(projects.length + index) % DOTS.length] });
+    });
+    return ordered;
   });
   let flat = $derived(cards.flatMap((group) => group.rows));
   let combos = $derived(missingCombos(config, rows));
@@ -238,12 +241,13 @@
     markDirty();
   }
 
-  function addCombo(combo) {
+  async function addCombo(combo) {
     if (!combo) return;
+    const id = uid();
     rows = [
       ...rows,
       {
-        id: uid(),
+        id,
         projectId: combo.projectId,
         projectName: combo.projectName,
         taskId: combo.taskId,
@@ -256,7 +260,8 @@
     ];
     picker = null;
     markDirty();
-    queueMicrotask(() => focusCell(Math.max(flat.length - 1, 0), 0));
+    await tick();
+    focusCell(flat.findIndex((row) => row.id === id), 0);
   }
 
   function addNext() {
@@ -331,10 +336,13 @@
     markDirty();
   }
 
-  function removeRow(row) {
+  async function removeRow(row) {
+    const index = flat.findIndex((item) => item.id === row.id);
     rows = rows.filter((item) => item.id !== row.id);
     menuId = null;
     markDirty();
+    await tick();
+    if (flat.length) focusCell(Math.min(Math.max(index, 0), flat.length - 1), 0);
   }
 
   function removeCustom(project) {
@@ -347,7 +355,12 @@
   function askRemoveRow(row) {
     menuId = null;
     picker = null;
-    pendingDelete = { kind: "row", name: visibleTaskName(row), row };
+    const hours = rowTotal(row);
+    if (!hours && !row.note?.trim()) {
+      void removeRow(row);
+      return;
+    }
+    pendingDelete = { kind: "row", name: visibleTaskName(row), row, hours };
   }
 
   function askRemoveCustom(group) {
@@ -364,7 +377,15 @@
     else removeCustom({ id: pending.id });
   }
 
-  async function copyPrevious() {
+  function copyPrevious() {
+    menuId = null;
+    picker = null;
+    if (weekTotal > 0) confirmCopy = true;
+    else void confirmCopyPrevious();
+  }
+
+  async function confirmCopyPrevious() {
+    copying = true;
     try {
       if (dirty) await flush();
       await api.copyPrevious(weekStart);
@@ -372,6 +393,9 @@
       onnotice(`Vorige week gekopieerd naar ${weekStart}.`);
     } catch (caught) {
       onnotice(errorText(caught));
+    } finally {
+      copying = false;
+      confirmCopy = false;
     }
   }
 
@@ -459,30 +483,77 @@
   {#if loading}
     <p>Week laden…</p>
   {:else}
-    <div class="cols colhead" aria-hidden="true">
-      <span>Taak</span>
+    <div class="cols colhead week-sticky" role="group" aria-label="Totaal per dag">
+      <span class="head-day">
+        <span>Taak</span>
+        <span class="save-line" class:warn={dirty && !error} class:bad={Boolean(error)} role="status">
+          {#if !dirty && !error}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8 12.2 2.4 2.4L16.2 9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          {/if}
+          {error && status === "Niet opgeslagen" ? "Niet opgeslagen" : status || "Alles opgeslagen"}
+        </span>
+      </span>
       {#each dayDates as date, index (date)}
-        <span class:shade={index === shadeIndex} class:over={over(dayTotals[index], maxHours[index])}>{dayHeading(weekStart, index)}</span>
+        <span class="head-day" class:shade={index === shadeIndex} class:over={over(dayTotals[index], maxHours[index])}>
+          <span>{dayHeading(weekStart, index)}</span>
+          <span class="head-sum" class:zero={!dayTotals[index]}>{formatTotal(dayTotals[index])} / {formatTotal(maxHours[index])}</span>
+        </span>
       {/each}
-      <span style="text-align: right">Totaal</span>
+      <span class="head-day head-week">
+        <span>Totaal</span>
+        <span class="head-sum" class:zero={!weekTotal}>{formatTotal(weekTotal)} / {formatTotal(required)} uur</span>
+      </span>
     </div>
 
     {#if cards.length === 0}
       <p class="sub">Nog geen regels. Voeg een project toe bij Instellingen, of maak een aangepast project voor deze week.</p>
     {/if}
 
+    {#snippet rowPicker(group)}
+      {#if picker === group.id}
+        <div class="picker" role="listbox" aria-label="Regel kiezen">
+          {#each optionsFor(group.id) as combo (combo.key)}
+            <button type="button" onclick={() => addCombo(combo)}>
+              {combo.displayName || combo.taskName}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/snippet}
+
     {#each cards as group (group.id)}
-      <section class="card project-card" aria-label={group.name}>
+      <section class="card project-card" class:empty-card={!group.rows.length} aria-label={group.name}>
         <div class="cols project-line">
           <div class="project-name">
             <span class="dot" style="background: {group.dot}"></span>
             {group.name}
           </div>
-          <div class="project-total">{formatTotal(projectTotal(group))} uur</div>
+          {#if group.rows.length > 1}
+            <div class="project-total">{formatTotal(projectTotal(group))} uur</div>
+          {:else if !group.rows.length}
+            <div class="add-slot add-inline">
+              <button
+                type="button"
+                class="more add-plus"
+                aria-label={`Rij toevoegen aan ${group.name}`}
+                title="Rij toevoegen"
+                aria-expanded={picker === group.id}
+                onclick={() => addRow(group)}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                </svg>
+              </button>
+              {@render rowPicker(group)}
+            </div>
+          {/if}
         </div>
         {#each group.rows as row (row.id)}
           {@const index = flat.indexOf(row)}
-          <div class="cols task-line">
+          <div class="cols task-line" class:menu-open={menuId === row.id}>
             <div class="task-label">
               <div style="min-width: 0">
                 <span class="task-name">{visibleTaskName(row)}</span>
@@ -493,16 +564,29 @@
                   <span class="task-meta">{row.note}</span>
                 {/if}
               </div>
-              <button
-                type="button"
-                class="more"
-                aria-label={`Opties voor ${row.taskName}`}
-                aria-expanded={menuId === row.id}
-                onclick={() => {
-                  menuId = menuId === row.id ? null : row.id;
-                  picker = null;
-                }}
-              >…</button>
+              <div class="line-actions">
+                <button
+                  type="button"
+                  class="more"
+                  aria-label={`Opties voor ${row.taskName}`}
+                  aria-expanded={menuId === row.id}
+                  onclick={() => {
+                    menuId = menuId === row.id ? null : row.id;
+                    picker = null;
+                  }}
+                >…</button>
+                <button
+                  type="button"
+                  class="row-delete"
+                  aria-label={`Rij ${visibleTaskName(row)} verwijderen`}
+                  title="Rij verwijderen"
+                  onclick={() => askRemoveRow(row)}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M4.5 7h15M10 11v6M14 11v6M9 7V4.5h6V7M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
               {#if menuId === row.id}
                 <div class="menu" role="menu">
                   {#if !group.configured}
@@ -543,20 +627,14 @@
             <div class="row-total" class:zero={!rowTotal(row)}>{amount(rowTotal(row))}</div>
           </div>
         {/each}
-        <div class="add-slot">
-          <button type="button" class="add-row" onclick={() => addRow(group)}>
-            <span aria-hidden="true">+</span> Rij toevoegen
-          </button>
-          {#if picker === group.id}
-            <div class="picker" role="listbox" aria-label="Regel kiezen">
-              {#each optionsFor(group.id) as combo (combo.key)}
-                <button type="button" onclick={() => addCombo(combo)}>
-                  {combo.displayName || combo.taskName}
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
+        {#if group.rows.length && (!group.configured || optionsFor(group.id).length)}
+          <div class="add-slot">
+            <button type="button" class="add-row" onclick={() => addRow(group)}>
+              <span aria-hidden="true">+</span> Rij toevoegen
+            </button>
+            {@render rowPicker(group)}
+          </div>
+        {/if}
       </section>
     {/each}
 
@@ -575,23 +653,11 @@
       <button type="button" class="add-row" onclick={() => (customOpen = true)}>+ Aangepast project</button>
     {/if}
 
-    <section class="card project-card" aria-label="Totaal per dag">
-      <div class="cols">
-        <div class="totals-label">Totaal per dag</div>
-        {#each dayTotals as total, index (`total-${index}`)}
-          <div class="day-total" class:shade={index === shadeIndex} class:over={over(total, maxHours[index])} class:zero={!total}>
-            {amount(total)}
-          </div>
-        {/each}
-        <div class="week-total">{formatTotal(weekTotal)} / {formatTotal(required)} uur</div>
-      </div>
-    </section>
-
     {#if pendingDelete}
       <ConfirmDialog
         title={pendingDelete.kind === "row" ? "Rij verwijderen" : "Project verwijderen"}
         message={pendingDelete.kind === "row"
-          ? `${pendingDelete.name} verdwijnt uit deze week, inclusief de uren op deze regel.`
+          ? `${pendingDelete.name} en ${pendingDelete.hours ? `${formatTotal(pendingDelete.hours)} uur` : "de notitie"} verdwijnen uit deze week.`
           : `${pendingDelete.name} en de regels van dit aangepaste project verdwijnen uit deze week. De configuratie blijft staan.`}
         confirmLabel="Verwijderen"
         danger
@@ -599,15 +665,17 @@
         oncancel={() => (pendingDelete = null)}
       />
     {/if}
+  {/if}
 
-    <p class="save-line" class:warn={dirty && !error} class:bad={Boolean(error)} role="status">
-      {#if !dirty && !error}
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="m8 12.2 2.4 2.4L16.2 9" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      {/if}
-      {error && status === "Niet opgeslagen" ? "Niet opgeslagen" : status || (exists ? "Alles opgeslagen" : "Alles opgeslagen")}
-    </p>
+  {#if confirmCopy}
+    <ConfirmDialog
+      title="Vorige week kopiëren"
+      message={`De ${formatTotal(weekTotal)} uur in ${title.toLowerCase()} worden vervangen door de regels en uren van week ${isoWeekNumber(addDays(weekStart, -7))}.`}
+      confirmLabel="Overschrijven"
+      danger
+      busy={copying}
+      onconfirm={confirmCopyPrevious}
+      oncancel={() => (confirmCopy = false)}
+    />
   {/if}
 </section>
