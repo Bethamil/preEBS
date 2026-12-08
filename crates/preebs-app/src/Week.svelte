@@ -45,6 +45,8 @@
   let menuId = $state(null);
   let picker = $state(null);
   let pendingDelete = $state(null);
+  let confirmCopy = $state(false);
+  let copying = $state(false);
   let focusDay = $state(-1);
 
   let saveTimer = 0;
@@ -364,7 +366,15 @@
     else removeCustom({ id: pending.id });
   }
 
-  async function copyPrevious() {
+  function copyPrevious() {
+    menuId = null;
+    picker = null;
+    if (weekTotal > 0) confirmCopy = true;
+    else void confirmCopyPrevious();
+  }
+
+  async function confirmCopyPrevious() {
+    copying = true;
     try {
       if (dirty) await flush();
       await api.copyPrevious(weekStart);
@@ -372,6 +382,9 @@
       onnotice(`Vorige week gekopieerd naar ${weekStart}.`);
     } catch (caught) {
       onnotice(errorText(caught));
+    } finally {
+      copying = false;
+      confirmCopy = false;
     }
   }
 
@@ -459,12 +472,18 @@
   {#if loading}
     <p>Week laden…</p>
   {:else}
-    <div class="cols colhead" aria-hidden="true">
+    <div class="cols colhead week-sticky" role="group" aria-label="Totaal per dag">
       <span>Taak</span>
       {#each dayDates as date, index (date)}
-        <span class:shade={index === shadeIndex} class:over={over(dayTotals[index], maxHours[index])}>{dayHeading(weekStart, index)}</span>
+        <span class="head-day" class:shade={index === shadeIndex} class:over={over(dayTotals[index], maxHours[index])}>
+          <span>{dayHeading(weekStart, index)}</span>
+          <span class="head-sum" class:zero={!dayTotals[index]}>{formatTotal(dayTotals[index])} / {formatTotal(maxHours[index])}</span>
+        </span>
       {/each}
-      <span style="text-align: right">Totaal</span>
+      <span class="head-day head-week">
+        <span>Totaal</span>
+        <span class="head-sum" class:zero={!weekTotal}>{formatTotal(weekTotal)} / {formatTotal(required)} uur</span>
+      </span>
     </div>
 
     {#if cards.length === 0}
@@ -478,7 +497,9 @@
             <span class="dot" style="background: {group.dot}"></span>
             {group.name}
           </div>
-          <div class="project-total">{formatTotal(projectTotal(group))} uur</div>
+          {#if group.rows.length > 1}
+            <div class="project-total">{formatTotal(projectTotal(group))} uur</div>
+          {/if}
         </div>
         {#each group.rows as row (row.id)}
           {@const index = flat.indexOf(row)}
@@ -575,18 +596,6 @@
       <button type="button" class="add-row" onclick={() => (customOpen = true)}>+ Aangepast project</button>
     {/if}
 
-    <section class="card project-card" aria-label="Totaal per dag">
-      <div class="cols">
-        <div class="totals-label">Totaal per dag</div>
-        {#each dayTotals as total, index (`total-${index}`)}
-          <div class="day-total" class:shade={index === shadeIndex} class:over={over(total, maxHours[index])} class:zero={!total}>
-            {amount(total)}
-          </div>
-        {/each}
-        <div class="week-total">{formatTotal(weekTotal)} / {formatTotal(required)} uur</div>
-      </div>
-    </section>
-
     {#if pendingDelete}
       <ConfirmDialog
         title={pendingDelete.kind === "row" ? "Rij verwijderen" : "Project verwijderen"}
@@ -609,5 +618,17 @@
       {/if}
       {error && status === "Niet opgeslagen" ? "Niet opgeslagen" : status || (exists ? "Alles opgeslagen" : "Alles opgeslagen")}
     </p>
+  {/if}
+
+  {#if confirmCopy}
+    <ConfirmDialog
+      title="Vorige week kopiëren"
+      message={`De ${formatTotal(weekTotal)} uur in ${title.toLowerCase()} worden vervangen door de regels en uren van week ${isoWeekNumber(addDays(weekStart, -7))}.`}
+      confirmLabel="Overschrijven"
+      danger
+      busy={copying}
+      onconfirm={confirmCopyPrevious}
+      oncancel={() => (confirmCopy = false)}
+    />
   {/if}
 </section>
