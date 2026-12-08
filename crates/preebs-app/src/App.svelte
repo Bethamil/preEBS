@@ -108,8 +108,12 @@
     applyTheme(next);
   }
 
+  let noticeTimer = 0;
+
   function flash(message) {
     notice = message;
+    window.clearTimeout(noticeTimer);
+    if (message) noticeTimer = window.setTimeout(() => (notice = ""), 6000);
   }
 
   function runAction(action) {
@@ -286,7 +290,14 @@
 
   <div class="workspace">
     {#if notice}
-      <p class="banner" role="status">{notice}</p>
+      <div class="toast" role="status">
+        <span>{notice}</span>
+        <button type="button" class="toast-close" aria-label="Melding sluiten" onclick={() => flash("")}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
     {/if}
 
     {#if view === "week"}

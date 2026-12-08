@@ -46,7 +46,11 @@
     onfocus();
     event.currentTarget.select();
   }}
-  oninput={(event) => (draft = event.currentTarget.value)}
+  oninput={(event) => {
+    draft = event.currentTarget.value;
+    const parsed = parseHours(draft);
+    if (parsed !== null && parsed !== Number(value)) oncommit(parsed, draft);
+  }}
   onblur={commit}
   {onkeydown}
 />

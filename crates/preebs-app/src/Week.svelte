@@ -336,10 +336,13 @@
     markDirty();
   }
 
-  function removeRow(row) {
+  async function removeRow(row) {
+    const index = flat.findIndex((item) => item.id === row.id);
     rows = rows.filter((item) => item.id !== row.id);
     menuId = null;
     markDirty();
+    await tick();
+    if (flat.length) focusCell(Math.min(Math.max(index, 0), flat.length - 1), 0);
   }
 
   function removeCustom(project) {
@@ -352,7 +355,12 @@
   function askRemoveRow(row) {
     menuId = null;
     picker = null;
-    pendingDelete = { kind: "row", name: visibleTaskName(row), row };
+    const hours = rowTotal(row);
+    if (!hours && !row.note?.trim()) {
+      void removeRow(row);
+      return;
+    }
+    pendingDelete = { kind: "row", name: visibleTaskName(row), row, hours };
   }
 
   function askRemoveCustom(group) {
@@ -545,7 +553,7 @@
         </div>
         {#each group.rows as row (row.id)}
           {@const index = flat.indexOf(row)}
-          <div class="cols task-line">
+          <div class="cols task-line" class:menu-open={menuId === row.id}>
             <div class="task-label">
               <div style="min-width: 0">
                 <span class="task-name">{visibleTaskName(row)}</span>
@@ -556,16 +564,29 @@
                   <span class="task-meta">{row.note}</span>
                 {/if}
               </div>
-              <button
-                type="button"
-                class="more"
-                aria-label={`Opties voor ${row.taskName}`}
-                aria-expanded={menuId === row.id}
-                onclick={() => {
-                  menuId = menuId === row.id ? null : row.id;
-                  picker = null;
-                }}
-              >…</button>
+              <div class="line-actions">
+                <button
+                  type="button"
+                  class="more"
+                  aria-label={`Opties voor ${row.taskName}`}
+                  aria-expanded={menuId === row.id}
+                  onclick={() => {
+                    menuId = menuId === row.id ? null : row.id;
+                    picker = null;
+                  }}
+                >…</button>
+                <button
+                  type="button"
+                  class="row-delete"
+                  aria-label={`Rij ${visibleTaskName(row)} verwijderen`}
+                  title="Rij verwijderen"
+                  onclick={() => askRemoveRow(row)}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+                    <path d="M4.5 7h15M10 11v6M14 11v6M9 7V4.5h6V7M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
               {#if menuId === row.id}
                 <div class="menu" role="menu">
                   {#if !group.configured}
@@ -636,7 +657,7 @@
       <ConfirmDialog
         title={pendingDelete.kind === "row" ? "Rij verwijderen" : "Project verwijderen"}
         message={pendingDelete.kind === "row"
-          ? `${pendingDelete.name} verdwijnt uit deze week, inclusief de uren op deze regel.`
+          ? `${pendingDelete.name} en ${pendingDelete.hours ? `${formatTotal(pendingDelete.hours)} uur` : "de notitie"} verdwijnen uit deze week.`
           : `${pendingDelete.name} en de regels van dit aangepaste project verdwijnen uit deze week. De configuratie blijft staan.`}
         confirmLabel="Verwijderen"
         danger
