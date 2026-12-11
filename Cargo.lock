@@ -2466,7 +2466,7 @@ dependencies = [
 
 [[package]]
 name = "preebs-app"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "preebs-core",
  "serde",
@@ -2478,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "preebs-cli"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -2490,7 +2490,7 @@ dependencies = [
 
 [[package]]
 name = "preebs-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
