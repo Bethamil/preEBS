@@ -42,7 +42,7 @@ brew tap Bethamil/preebs https://github.com/Bethamil/preEBS.git
 brew install --cask Bethamil/preebs/preebs
 ```
 
-The cask `preebs` installs `PreEBS.app` and links `Contents/MacOS/preebs-cli` as the `preebs` command (`binary` with `target: "preebs"`). A `postflight` block runs `xattr -dr com.apple.quarantine` on the app so the unsigned build can open.
+The cask `preebs` installs `PreEBS.app` and links `Contents/MacOS/preebs-cli` as the `preebs` command (`binary` with `target: "preebs"`). A `postflight_steps` block runs `xattr -dr com.apple.quarantine` on the app so the unsigned build can open.
 
 ### Tap repository
 
