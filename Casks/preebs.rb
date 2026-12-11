@@ -1,13 +1,13 @@
 cask "preebs" do
-  version "2.1.0"
+  version "2.1.1"
 
   on_arm do
-    sha256 "3ee2887e054cffca8d7c706ff60fb166b69da8697aa20351bab0f38005ea65de"
+    sha256 "3a69cc17d606234a11065c99a5603aa5780d6932e04fb1d7592e10d947499cde"
 
     url "https://github.com/Bethamil/preEBS/releases/download/v#{version}/PreEBS_#{version}_aarch64.dmg"
   end
   on_intel do
-    sha256 "3f0ff119d7d0d0ae596198a6d58e4a573bd4d2692c9a6071b4991807636855f1"
+    sha256 "d09922b44620416e1895e615bdf1b1dc36319ac1e9422f8f3f67a6f81b9f3080"
 
     url "https://github.com/Bethamil/preEBS/releases/download/v#{version}/PreEBS_#{version}_x64.dmg"
   end
